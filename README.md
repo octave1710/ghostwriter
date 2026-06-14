@@ -198,10 +198,9 @@ Compounds with every new citeable. Compounds with every new query expanded. New 
 ## Hard scope discipline (lessons learned)
 
 - **No traffic attribution.** That's v2. We measure narrative-control (share of AI answers sourced from your own ground truth) before vs after.
-- **3 sponsors is the floor.** We shipped with 6.
 - **The loop is autonomous.** One click. No "next step" buttons.
 
-See [`CLAUDE.md`](CLAUDE.md), [`SPEC.md`](SPEC.md), [`BATTLE_KIT.md`](BATTLE_KIT.md), [`DEMO_NOTES.md`](DEMO_NOTES.md) for the full build kit.
+See [`CLAUDE.md`](CLAUDE.md), [`SPEC.md`](SPEC.md) for the full build kit.
 
 ## License
 
