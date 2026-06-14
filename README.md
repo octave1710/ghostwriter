@@ -12,8 +12,6 @@ Monitor AI search · detect citation gaps · publish grounded citeables · measu
 [![sponsors](https://img.shields.io/badge/sponsors-6-a78bfa?style=flat-square)](#how-it-works)
 [![license](https://img.shields.io/badge/license-MIT-3f3f46?style=flat-square)](LICENSE)
 
-Built solo at the **Agentic Engineering Hack · NYC** · May 2026.
-
 </div>
 
 ---
@@ -40,7 +38,7 @@ Every step traced by Datadog LLM Observability.
 
 ## How it works
 
-Six sponsor tools, one autonomous loop:
+Six tools, one autonomous loop:
 
 | Verb | Sponsor | What it does |
 |---|---|---|
