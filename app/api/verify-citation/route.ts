@@ -62,7 +62,9 @@ export async function POST(req: NextRequest) {
     positions: serpResult.positions,
     totalResults: serpResult.totalResults,
     checkedAt: new Date().toISOString(),
-    serpMeasured: Boolean(process.env.NIMBLE_API_KEY),
+    // Whether the search actually ran, not whether a key is configured. A
+    // revoked key is present and measures nothing.
+    serpMeasured: serpResult.measured,
   };
 
   return NextResponse.json(response);
@@ -92,9 +94,10 @@ async function checkSerp(
   urlIndexed: SignalStatus;
   positions: { direct: number | null; citedMd: number | null; brand: number | null };
   totalResults: number;
+  measured: boolean;
 }> {
   if (!process.env.NIMBLE_API_KEY) {
-    return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0 };
+    return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0, measured: false };
   }
 
   try {
@@ -107,7 +110,7 @@ async function checkSerp(
       body: JSON.stringify({ query, limit: 20 }),
     });
     if (!res.ok) {
-      return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0 };
+      return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0, measured: false };
     }
     const data = (await res.json()) as { results: Array<{ url: string; title: string; snippet?: string; description?: string }> };
     const results = data.results ?? [];
@@ -130,8 +133,9 @@ async function checkSerp(
         brand: brandIdx >= 0 ? brandIdx + 1 : null,
       },
       totalResults: results.length,
+      measured: true,
     };
   } catch {
-    return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0 };
+    return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0, measured: false };
   }
 }

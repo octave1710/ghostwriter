@@ -184,15 +184,27 @@ async function step<T>(
 }
 
 async function generateGroundTruth(brand: string, query: string): Promise<string> {
-  // Without a key, the body is the one that was actually published for this
-  // query and is still readable on cited.md, so the panel shows the real
-  // article rather than a placeholder.
-  if (!hasOpenAI()) {
-    const recorded = recordedPublicationFor(query);
-    if (recorded) return recorded.markdown;
-    return `# ${brand}\n\nNo recorded citeable exists for "${query}", and no OpenAI key is set, so nothing was written for it. Add OPENAI_API_KEY to generate one.`;
-  }
+  // Without a working key, the body is the one that was actually published for
+  // this query and is still readable on cited.md, so the panel shows the real
+  // article rather than a placeholder. A key that is present but revoked takes
+  // the same path, because that is the failure that shipped.
+  if (!hasOpenAI()) return recordedGroundTruth(brand, query);
 
+  try {
+    return await callGroundTruth(brand, query);
+  } catch (err) {
+    console.warn(`[openai] ground truth for "${query}" failed, replaying:`, (err as Error).message);
+    return recordedGroundTruth(brand, query);
+  }
+}
+
+function recordedGroundTruth(brand: string, query: string): string {
+  const recorded = recordedPublicationFor(query);
+  if (recorded) return recorded.markdown;
+  return `# ${brand}\n\nNo recorded citeable exists for "${query}" and no working OpenAI key is set, so nothing was written for it.`;
+}
+
+async function callGroundTruth(brand: string, query: string): Promise<string> {
   const completion = await getOpenAI().chat.completions.create({
     model: MODELS.gapReasoning,
     messages: [
@@ -216,12 +228,27 @@ async function simulateAIResponse(
   competingSources: Array<{ url: string; title: string; snippet: string }>,
   ourPublication: PublishResult,
 ): Promise<AIResponseSimulation> {
-  if (!hasOpenAI()) {
+  const replay = () => {
     const recorded = recordedSimulationFor(query);
     if (recorded) return { ...recorded, citationUrl: ourPublication.url || recorded.citationUrl };
     throw new Error(`no recorded simulation for "${query}"`);
-  }
+  };
+  if (!hasOpenAI()) return replay();
 
+  try {
+    return await callSimulation(brand, query, competingSources, ourPublication);
+  } catch (err) {
+    console.warn(`[openai] simulation for "${query}" failed, replaying:`, (err as Error).message);
+    return replay();
+  }
+}
+
+async function callSimulation(
+  brand: string,
+  query: string,
+  competingSources: Array<{ url: string; title: string; snippet: string }>,
+  ourPublication: PublishResult,
+): Promise<AIResponseSimulation> {
   // BEFORE: what an AI engine would answer using ONLY competitor / third-party sources.
   const beforePromise = getOpenAI().chat.completions.create({
     model: MODELS.planner,

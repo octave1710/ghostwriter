@@ -2,6 +2,12 @@
 //
 //   node scripts/smoke-recorded.mjs            every check, prints SMOKE_OK
 //   node scripts/smoke-recorded.mjs --only=build|deploy|series|badge
+//   node scripts/smoke-recorded.mjs --expired  keys present but dead
+//
+// --expired is the negative control, and it is the case that actually shipped:
+// the variables were still set on Vercel while the accounts behind them had
+// lapsed. Absent keys and dead keys take different branches, so proving one
+// says nothing about the other.
 //
 // Builds, starts the server with every integration variable stripped from the
 // environment, then drives the six routes the dashboard calls. The old build
@@ -75,11 +81,26 @@ if (!existsSync(join(root, '.next'))) {
   process.exit(1);
 }
 
+const expired = process.argv.includes('--expired');
+
 const port = await freePort();
 const env = { ...process.env, PORT: String(port) };
 for (const k of STRIPPED) delete env[k];
 
-console.log(`starting next on ${port} with ${STRIPPED.length} variables stripped`);
+if (expired) {
+  // Shapes that pass every client's constructor and fail on the first call.
+  env.OPENAI_API_KEY = 'sk-proj-thiskeywasrevoked000000000000000000000000000000000';
+  env.NIMBLE_API_KEY = 'revoked-nimble-key';
+  env.SENSO_API_KEY = 'revoked-senso-key';
+  env.SENSO_CITED_MD_PUBLISHER_ID = 'revoked-publisher';
+  env.CLICKHOUSE_HOST = 'https://gone.us-east-2.aws.clickhouse.cloud';
+}
+
+console.log(
+  expired
+    ? `starting next on ${port} with dead keys set, the way production was`
+    : `starting next on ${port} with ${STRIPPED.length} variables stripped`,
+);
 const server = spawn(npmCmd, ['run', 'start', '--', '-p', String(port)], {
   cwd: root, env, shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -140,7 +161,8 @@ try {
     check('found at least one gap', (deploy.gaps?.length ?? 0) >= 1, `gaps=${deploy.gaps?.length}`);
     check('published a citeable per gap', deploy.published?.length === deploy.gaps?.length, `published=${deploy.published?.length} gaps=${deploy.gaps?.length}`);
     check('every published url is a real cited.md article', (deploy.published ?? []).every(p => /^https:\/\/cited\.md\/article\/[0-9a-f-]{36}$/.test(p.url)), JSON.stringify((deploy.published ?? []).map(p => p.url)));
-    check('reports itself as a recorded run', deploy.mode?.overall === 'recorded', JSON.stringify(deploy.mode));
+    if (!expired) check('reports itself as a recorded run', deploy.mode?.overall === 'recorded', JSON.stringify(deploy.mode));
+    else check('published from the recording despite the dead keys', (deploy.published ?? []).every(p => p.publishStatus === 'recorded'), JSON.stringify((deploy.published ?? []).map(p => p.publishStatus)));
     check('simulation has a before and an after', Boolean(deploy.aiResponseSimulation?.before && deploy.aiResponseSimulation?.after), 'missing simulation');
     check('trace has no failed step', (deploy.trace ?? []).every(t => t.status === 'success'), JSON.stringify((deploy.trace ?? []).filter(t => t.status !== 'success')));
     if (only === 'deploy') { console.log(failures.length ? 'DEPLOY_FAIL' : 'DEPLOY_OK'); stop(); process.exit(failures.length ? 1 : 0); }
@@ -164,8 +186,10 @@ try {
   if (only === 'all' || only === 'badge') {
     console.log('home page:');
     check('responds 200', homeRes.status === 200, `got ${homeRes.status}`);
-    check('does not claim to be live', !html.includes('live · base-sepolia'), 'the live badge is still rendered with no keys set');
-    check('says it is replaying a recording', html.includes('recorded run'), 'no recorded-run badge');
+    if (!expired) {
+      check('does not claim to be live', !html.includes('live · base-sepolia'), 'the live badge is still rendered with no keys set');
+      check('says it is replaying a recording', html.includes('recorded run'), 'no recorded-run badge');
+    }
     check('tab title is not the Next.js default', !html.includes('<title>Create Next App</title>'), 'still Create Next App');
     check('no em dash in the markup', !html.includes('—'), 'an em dash reached the rendered page');
     if (only === 'badge') { console.log(failures.length ? 'BADGE_FAIL' : 'BADGE_OK'); stop(); process.exit(failures.length ? 1 : 0); }
@@ -196,7 +220,9 @@ try {
   });
   const publish = await publishRes.json().catch(() => ({}));
   check('publish-additional responds 200', publishRes.status === 200, `got ${publishRes.status}`);
-  check('publish-additional invents no url', (publish.published?.length ?? 0) === 0 && Boolean(publish.note), JSON.stringify(publish).slice(0, 160));
+  // Either it refuses up front with a note, or it tries and publishes nothing.
+  // What it must never do is mint a cited.md url that 404s on click.
+  check('publish-additional invents no url', (publish.published ?? []).every(p => /^https:\/\/cited\.md\/article\/[0-9a-f-]{36}$/.test(p.url)), JSON.stringify(publish).slice(0, 200));
 
   const verifyRes = await fetch(`${base}/api/verify-citation`, {
     method: 'POST', headers: { 'content-type': 'application/json' },

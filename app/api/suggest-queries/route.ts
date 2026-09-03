@@ -14,19 +14,20 @@ export async function POST(req: NextRequest) {
 
   if (!brand) return NextResponse.json({ error: 'brand required' }, { status: 400 });
 
-  // No key: replay the five queries gpt-4o produced for Resend on the recorded
-  // run. Any other brand is refused rather than answered with Resend's list.
-  if (!hasOpenAI()) {
-    if (brand !== 'Resend') {
-      return NextResponse.json({
-        brand,
-        suggestions: [],
-        mode: 'recorded',
-        note: `The recorded run only covers Resend. Set OPENAI_API_KEY to generate queries for ${brand}.`,
-      });
-    }
-    return NextResponse.json({ brand, suggestions: RECORDED_SUGGESTIONS, mode: 'recorded' });
-  }
+  // No key, or a key the account no longer honours: replay the five queries
+  // gpt-4o produced for Resend on the recorded run. Any other brand is refused
+  // rather than answered with Resend's list.
+  const replay = () =>
+    brand === 'Resend'
+      ? NextResponse.json({ brand, suggestions: RECORDED_SUGGESTIONS, mode: 'recorded' })
+      : NextResponse.json({
+          brand,
+          suggestions: [],
+          mode: 'recorded',
+          note: `The recorded run only covers Resend. Set a working OPENAI_API_KEY to generate queries for ${brand}.`,
+        });
+
+  if (!hasOpenAI()) return replay();
 
   try {
     const completion = await getOpenAI().chat.completions.create({
@@ -84,6 +85,9 @@ export async function POST(req: NextRequest) {
       suggestions: suggestions.map(q => ({ query: q, rationale: rationale[q] ?? '' })),
     });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 500 });
+    // A 401 from a revoked key used to become a 500 here, and the panel showed
+    // an error where the recorded queries would have done.
+    console.warn('[suggest-queries] falling back to the recording:', (err as Error).message);
+    return replay();
   }
 }

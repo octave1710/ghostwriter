@@ -69,8 +69,14 @@ function groupByRun(rows: NarrativeRow[], brand: string): SeriesRow[] {
     .sort((a, b) => (a.ts < b.ts ? -1 : 1));
 }
 
-export async function getNarrativeControl(brand: string): Promise<SeriesRow[]> {
-  if (!process.env.CLICKHOUSE_HOST) return recordedSeries(brand);
+// Returns what was served AND where it came from. Reporting the source from
+// the presence of CLICKHOUSE_HOST was wrong in the exact case that broke
+// production: the variable was set and the instance was gone, so the app served
+// a recording while calling it live.
+export async function getNarrativeControl(
+  brand: string,
+): Promise<{ series: SeriesRow[]; source: 'live' | 'recorded' }> {
+  if (!process.env.CLICKHOUSE_HOST) return { series: recordedSeries(brand), source: 'recorded' };
   try {
     const client = getClient();
     const result = await client.query({
@@ -88,10 +94,11 @@ export async function getNarrativeControl(brand: string): Promise<SeriesRow[]> {
       format: 'JSONEachRow',
     });
     const rows = (await result.json()) as SeriesRow[];
-    return rows.length > 0 ? rows : recordedSeries(brand);
+    if (rows.length > 0) return { series: rows, source: 'live' };
+    return { series: recordedSeries(brand), source: 'recorded' };
   } catch (err) {
     console.warn('[ch] query failed, serving the recorded series:', (err as Error).message);
-    return recordedSeries(brand);
+    return { series: recordedSeries(brand), source: 'recorded' };
   }
 }
 
