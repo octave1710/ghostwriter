@@ -48,6 +48,7 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
   const [result, setResult] = useState<RunResult | null>(null);
   const [additional, setAdditional] = useState<PublishResult[]>([]);
   const [series, setSeries] = useState<SeriesPoint[]>(initialSeries);
+  const [seriesReplayed, setSeriesReplayed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -59,6 +60,8 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
       const r = await fetch(`/api/narrative-control?brand=${encodeURIComponent(brandName)}`);
       const data = await r.json();
       if (Array.isArray(data.series)) setSeries(data.series);
+      // data.mode says what was served, not what is configured.
+      setSeriesReplayed(data.mode === 'recorded');
     } catch { /* swallow */ }
   }
 
@@ -116,6 +119,7 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
   };
 
   const allPublished = result ? [...result.published, ...additional] : [];
+  const observed = observedFromRun(result, seriesReplayed);
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-50 relative">
@@ -131,13 +135,15 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
             <h1 className="text-5xl md:text-6xl font-semibold tracking-tight gw-gradient-text">
               GhostWriter
             </h1>
-            <ModeBadge mode={mode} />
+            <ModeBadge mode={mode} observed={observed} />
             <span className="text-[11px] font-mono text-zinc-500">v0.1 · NYC hackathon</span>
           </div>
           <p className="text-zinc-300 text-base md:text-lg max-w-3xl leading-relaxed">
             Autonomous GEO agent. <span className="text-emerald-300">Monitor</span> AI search · <span className="text-emerald-300">detect</span> citation gaps · <span className="text-emerald-300">publish</span> grounded citeables · <span className="text-emerald-300">measure</span> the lift · <span className="text-emerald-300">monetize</span> via agent payments. <span className="text-zinc-500">One trigger, full loop.</span>
           </p>
-          {mode.overall === 'recorded' && <ModeExplainer mode={mode} />}
+          {(mode.overall === 'recorded' || observed === 'partly-replayed' || observed === 'replayed' || seriesReplayed) && (
+            <ModeExplainer mode={mode} result={result} seriesReplayed={seriesReplayed} />
+          )}
         </header>
 
         {/* ─── Form ─── */}
@@ -403,26 +409,55 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
 
 // The old badge read "live · base-sepolia" no matter what, and it kept reading
 // it after the hackathon keys lapsed, on a page whose main button answered 500.
-// This one reports what the server actually found.
-function ModeBadge({ mode }: { mode: ModeReport }) {
-  const live = mode.overall === 'live';
+//
+// A configured key is not a working one, which is precisely how that happened,
+// so before a run the badge only claims the keys are set. Once a run comes
+// back, it reports what the run observed.
+type Observed = 'unknown' | 'live' | 'partly-replayed' | 'replayed';
+
+function observedFromRun(result: RunResult | null, seriesReplayed: boolean): Observed {
+  if (!result) return 'unknown';
+  const replayed =
+    result.monitorResults.some(m => m.source !== 'live') ||
+    result.published.some(p => p.publishStatus === 'recorded') ||
+    seriesReplayed;
+  const anyLive = result.monitorResults.some(m => m.source === 'live') || result.published.some(p => p.publishStatus === 'success');
+  if (!replayed) return 'live';
+  return anyLive ? 'partly-replayed' : 'replayed';
+}
+
+function ModeBadge({ mode, observed }: { mode: ModeReport; observed: Observed }) {
+  const configuredLive = mode.overall === 'live';
+  const green = observed === 'live';
+  const amber = observed !== 'live';
+
+  const label =
+    observed === 'live' ? 'live · base-sepolia'
+    : observed === 'partly-replayed' ? 'partly replayed'
+    : observed === 'replayed' ? `recorded run · ${mode.recordedOn}`
+    : configuredLive ? 'keys configured'
+    : `recorded run · ${mode.recordedOn}`;
+
+  const title =
+    observed === 'live' ? 'Every service answered for real on the last run.'
+    : observed === 'partly-replayed' ? 'Part of the last run came from a recording because a service did not answer.'
+    : observed === 'replayed' ? 'The last run came entirely from the recording.'
+    : configuredLive ? 'Keys are set. Whether they still work shows after a run.'
+    : 'Some services have no key, so their part of the run replays a recording.';
+
   return (
     <div
       className={`flex items-center gap-2 px-2.5 py-1 rounded-full border ${
-        live ? 'border-emerald-500/30 bg-emerald-500/[0.08]' : 'border-amber-500/30 bg-amber-500/[0.08]'
+        green ? 'border-emerald-500/30 bg-emerald-500/[0.08]' : 'border-amber-500/30 bg-amber-500/[0.08]'
       }`}
-      title={
-        live
-          ? 'Every integration is answering with a live key.'
-          : 'Some integrations have no key, so their part of the run replays a recording.'
-      }
+      title={title}
     >
       <span className="relative flex size-2">
-        {live && <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />}
-        <span className={`relative inline-flex rounded-full size-2 ${live ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+        {green && <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />}
+        <span className={`relative inline-flex rounded-full size-2 ${green ? 'bg-emerald-400' : 'bg-amber-400'}`} />
       </span>
-      <span className={`text-[11px] font-mono tracking-wide ${live ? 'text-emerald-200' : 'text-amber-200'}`}>
-        {live ? 'live · base-sepolia' : `recorded run · ${mode.recordedOn}`}
+      <span className={`text-[11px] font-mono tracking-wide ${amber ? 'text-amber-200' : 'text-emerald-200'}`}>
+        {label}
       </span>
     </div>
   );
@@ -436,26 +471,49 @@ const SERVICE_LABEL: Record<keyof ModeReport['services'], string> = {
   x402: 'x402, the paywall wallet',
 };
 
-function ModeExplainer({ mode }: { mode: ModeReport }) {
-  const recorded = (Object.keys(mode.services) as Array<keyof ModeReport['services']>).filter(
-    k => mode.services[k] === 'recorded',
-  );
-  const live = (Object.keys(mode.services) as Array<keyof ModeReport['services']>).filter(
-    k => mode.services[k] === 'live',
-  );
+function ModeExplainer({
+  mode,
+  result,
+  seriesReplayed,
+}: {
+  mode: ModeReport;
+  result: RunResult | null;
+  seriesReplayed: boolean;
+}) {
+  const keys = Object.keys(mode.services) as Array<keyof ModeReport['services']>;
+  const unconfigured = keys.filter(k => mode.services[k] === 'recorded');
+
+  // What the last run observed beats what the environment says is configured.
+  const observedReplayed: string[] = [];
+  if (result?.monitorResults.some(m => m.source !== 'live')) observedReplayed.push('Nimble');
+  if (result?.published.some(p => p.publishStatus === 'recorded')) observedReplayed.push('Senso');
+  if (seriesReplayed) observedReplayed.push('ClickHouse');
+
+  const everythingReplayed = unconfigured.length === keys.length;
 
   return (
     <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.04] px-4 py-3 text-sm text-zinc-300 leading-relaxed max-w-3xl">
-      <p>
-        The hackathon keys have expired, so this build replays a run recorded on {mode.recordedOn} instead of
-        calling the services live. The SERP rows are real search results with the meta description each page
-        serves, the two citeables are the articles this agent published during the hackathon and they are still
-        readable on cited.md, and the model outputs are real gpt-4o completions produced with the prompts in the
-        repository. Nothing on this page is written by hand to look better than the run was.
-      </p>
+      {everythingReplayed ? (
+        <p>
+          The hackathon keys have expired, so this build replays a run recorded on {mode.recordedOn} instead of
+          calling the services live. The SERP rows are real search results with the meta description each page
+          serves, the two citeables are the articles this agent published during the hackathon and they are still
+          readable on cited.md, and the model outputs are real gpt-4o completions produced with the prompts in the
+          repository. Nothing on this page is written by hand to look better than the run was.
+        </p>
+      ) : (
+        <p>
+          Part of this run did not come from a live service, so that part replays a recording made on{' '}
+          {mode.recordedOn} rather than showing an empty panel. A key can be set and still not answer, which is
+          exactly what happened to this app, so the badge above reports what the run observed instead of what the
+          environment declares.
+        </p>
+      )}
       <p className="mt-2 font-mono text-[11px] text-zinc-400">
-        replaying: {recorded.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}
-        {live.length > 0 && <> · live: {live.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}</>}
+        {observedReplayed.length > 0 && <>replayed on the last run: {observedReplayed.join(', ')}</>}
+        {observedReplayed.length > 0 && unconfigured.length > 0 && ' · '}
+        {unconfigured.length > 0 && <>no key: {unconfigured.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}</>}
+        {observedReplayed.length === 0 && unconfigured.length === 0 && 'every service answered on the last run'}
       </p>
     </div>
   );

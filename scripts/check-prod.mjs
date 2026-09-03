@@ -39,11 +39,14 @@ check('responds 200', homeRes.status === 200, `got ${homeRes.status}`);
 check('tab title is not the Next.js default', !/<title>\s*Create Next App\s*<\/title>/.test(html), 'still Create Next App');
 check('no em dash in the markup', !html.includes('—'), 'an em dash reached the rendered page');
 
-// The badge must match reality. Either the page says it is replaying, or every
-// service really is live and the button proves it below.
+// Before a run, the badge may only say the keys are set. Claiming "live" on
+// first paint is the thing that made the broken build look healthy, so that
+// exact string must not be there until a run has proved it.
 const claimsLive = html.includes('live · base-sepolia');
 const claimsRecorded = html.includes('recorded run');
-check('states one mode and only one', claimsLive !== claimsRecorded, `live=${claimsLive} recorded=${claimsRecorded}`);
+const claimsConfigured = html.includes('keys configured');
+check('does not claim to be live before a run has proved it', !claimsLive, 'the live badge is painted on first load');
+check('states exactly one starting mode', [claimsRecorded, claimsConfigured].filter(Boolean).length === 1, `recorded=${claimsRecorded} configured=${claimsConfigured}`);
 
 console.log('deploy-agent:');
 const deployRes = await fetch(`${BASE}/api/deploy-agent`, {
@@ -68,7 +71,8 @@ check('monitored all five queries', deploy.monitorResults?.length === 5, `got ${
 check('no query came back empty', deploy.monitorResults?.every(m => m.results?.length > 0), 'a query returned no sources, which reads as "nobody cites you"');
 check('published a citeable per gap', deploy.published?.length === deploy.gaps?.length, `published=${deploy.published?.length} gaps=${deploy.gaps?.length}`);
 check('every published url is a real cited.md article', (deploy.published ?? []).every(p => /^https:\/\/cited\.md\/article\/[0-9a-f-]{36}$/.test(p.url)), JSON.stringify((deploy.published ?? []).map(p => p.url)));
-check('the badge matches what the run reports', claimsLive === (deploy.mode?.overall === 'live'), `badge live=${claimsLive} run=${deploy.mode?.overall}`);
+check('no step of the run failed', (deploy.trace ?? []).every(t => t.status === 'success'), JSON.stringify((deploy.trace ?? []).filter(t => t.status !== 'success')));
+check('the starting badge matches the configuration', claimsConfigured === (deploy.mode?.overall === 'live'), `configured badge=${claimsConfigured} run=${deploy.mode?.overall}`);
 
 console.log('narrative-control:');
 const seriesRes = await fetch(`${BASE}/api/narrative-control?brand=Resend`, { signal: AbortSignal.timeout(45000) });
