@@ -2,6 +2,17 @@
 
 import type { MonitorResult } from '@/lib/integrations/nimble';
 
+// Says where these rows came from instead of always claiming Nimble. A panel
+// that reads "live" while replaying a recording is the failure this repair
+// exists to remove.
+function sourceLabel(results: MonitorResult[]): string {
+  const kinds = new Set(results.map(r => r.source ?? 'live'));
+  if (kinds.size === 1 && kinds.has('live')) return 'live from Nimble';
+  if (kinds.size === 1 && kinds.has('recorded')) return 'replayed from the recorded SERP';
+  if (kinds.size === 1 && kinds.has('unavailable')) return 'no source for these queries';
+  return 'mixed, some queries replayed';
+}
+
 export function MonitoringPanel({
   brand,
   competitors,
@@ -20,7 +31,9 @@ export function MonitoringPanel({
       <div className="px-6 py-4 border-b border-zinc-800 bg-zinc-900/60 flex items-baseline justify-between">
         <div>
           <h2 className="text-sm uppercase tracking-wide text-zinc-300">AI search visibility</h2>
-          <p className="text-xs text-zinc-500 mt-0.5">Who AI engines cite for each of your queries · live from Nimble</p>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Who AI engines cite for each of your queries · {sourceLabel(results)}
+          </p>
         </div>
         <span className="text-[11px] font-mono text-zinc-500">{results.length} queries</span>
       </div>
@@ -103,7 +116,7 @@ function CitationCell({ cited, isBrand }: { cited: boolean; isBrand: boolean }) 
       }`}
       title="Not cited"
     >
-      <span className={`text-[11px] font-mono ${isBrand ? 'text-red-400/60' : 'text-zinc-600'}`}>—</span>
+      <span className={`text-[11px] font-mono ${isBrand ? 'text-red-400/60' : 'text-zinc-600'}`}>·</span>
     </div>
   );
 }

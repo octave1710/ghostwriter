@@ -81,7 +81,7 @@ export function TracePanel({
         })}
       </div>
 
-      {/* Meta inspector — collapsed list of key/val per step that has meta */}
+      {/* Meta inspector, a collapsed list of key/val per step that has meta */}
       <details className="text-xs font-mono text-zinc-500">
         <summary className="cursor-pointer hover:text-zinc-400">step metadata</summary>
         <pre className="mt-2 p-3 bg-zinc-950/60 rounded overflow-auto text-[10px] leading-relaxed">

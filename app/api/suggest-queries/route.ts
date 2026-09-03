@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { openai, MODELS } from '@/lib/integrations/openai';
+import { getOpenAI, hasOpenAI, MODELS } from '@/lib/integrations/openai';
+import { RECORDED_SUGGESTIONS } from '@/lib/fixtures/llm';
 
 // Generates 5 strategic high-value queries the brand should target,
 // distinct from the ones the user already supplied.
@@ -13,8 +14,22 @@ export async function POST(req: NextRequest) {
 
   if (!brand) return NextResponse.json({ error: 'brand required' }, { status: 400 });
 
+  // No key: replay the five queries gpt-4o produced for Resend on the recorded
+  // run. Any other brand is refused rather than answered with Resend's list.
+  if (!hasOpenAI()) {
+    if (brand !== 'Resend') {
+      return NextResponse.json({
+        brand,
+        suggestions: [],
+        mode: 'recorded',
+        note: `The recorded run only covers Resend. Set OPENAI_API_KEY to generate queries for ${brand}.`,
+      });
+    }
+    return NextResponse.json({ brand, suggestions: RECORDED_SUGGESTIONS, mode: 'recorded' });
+  }
+
   try {
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAI().chat.completions.create({
       model: MODELS.gapReasoning,
       messages: [
         {
@@ -45,7 +60,7 @@ export async function POST(req: NextRequest) {
     // Brief rationale per query (one-liner). Best-effort; ignore failures.
     const rationale: Record<string, string> = {};
     try {
-      const r = await openai.chat.completions.create({
+      const r = await getOpenAI().chat.completions.create({
         model: MODELS.planner,
         messages: [
           {

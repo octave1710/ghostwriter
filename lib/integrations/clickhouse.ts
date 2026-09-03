@@ -6,6 +6,7 @@
 //   ) ENGINE = MergeTree ORDER BY (brand, ts);
 
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import { baselineRows } from '@/lib/fixtures/narrative';
 
 let _client: ClickHouseClient | null = null;
 
@@ -29,49 +30,93 @@ export type NarrativeRow = {
   run_id: string;
 };
 
+export type SeriesRow = { run_id: string; owned_ratio: number; ts: string };
+
+// Rows written during this server's lifetime while ClickHouse is unreachable.
+// It is per-instance and disappears on redeploy, which is the point: it lets a
+// visitor watch their own run land on the chart without pretending the app has
+// a database behind it.
+const memoryRows: NarrativeRow[] = [];
+
 export async function insertRows(rows: NarrativeRow[]): Promise<void> {
-  if (!process.env.CLICKHOUSE_HOST) return;
-  const client = getClient();
-  await client.insert({
-    table: 'narrative_control',
-    values: rows,
-    format: 'JSONEachRow',
-  });
+  if (!process.env.CLICKHOUSE_HOST) {
+    memoryRows.push(...rows);
+    return;
+  }
+  try {
+    const client = getClient();
+    await client.insert({ table: 'narrative_control', values: rows, format: 'JSONEachRow' });
+  } catch (err) {
+    // A host that no longer resolves used to bubble up here and turn the whole
+    // route into a 500. The run is still worth showing.
+    console.warn('[ch] insert failed, keeping the run in memory:', (err as Error).message);
+    memoryRows.push(...rows);
+  }
 }
 
-export async function getNarrativeControl(brand: string): Promise<{ run_id: string; owned_ratio: number; ts: string }[]> {
-  if (!process.env.CLICKHOUSE_HOST) return [];
-  const client = getClient();
-  const result = await client.query({
-    query: `
-      SELECT
-        run_id,
-        sum(source_owned) / count() AS owned_ratio,
-        max(ts) AS ts
-      FROM narrative_control
-      WHERE brand = {brand:String}
-      GROUP BY run_id
-      ORDER BY ts ASC
-    `,
-    query_params: { brand },
-    format: 'JSONEachRow',
-  });
-  return result.json();
+function groupByRun(rows: NarrativeRow[], brand: string): SeriesRow[] {
+  const byRun = new Map<string, { owned: number; count: number; ts: string }>();
+  for (const r of rows) {
+    if (r.brand !== brand) continue;
+    const acc = byRun.get(r.run_id) ?? { owned: 0, count: 0, ts: r.ts };
+    acc.owned += r.source_owned;
+    acc.count += 1;
+    if (r.ts > acc.ts) acc.ts = r.ts;
+    byRun.set(r.run_id, acc);
+  }
+  return [...byRun.entries()]
+    .map(([run_id, a]) => ({ run_id, owned_ratio: a.count ? a.owned / a.count : 0, ts: a.ts }))
+    .sort((a, b) => (a.ts < b.ts ? -1 : 1));
+}
+
+export async function getNarrativeControl(brand: string): Promise<SeriesRow[]> {
+  if (!process.env.CLICKHOUSE_HOST) return recordedSeries(brand);
+  try {
+    const client = getClient();
+    const result = await client.query({
+      query: `
+        SELECT
+          run_id,
+          sum(source_owned) / count() AS owned_ratio,
+          max(ts) AS ts
+        FROM narrative_control
+        WHERE brand = {brand:String}
+        GROUP BY run_id
+        ORDER BY ts ASC
+      `,
+      query_params: { brand },
+      format: 'JSONEachRow',
+    });
+    const rows = (await result.json()) as SeriesRow[];
+    return rows.length > 0 ? rows : recordedSeries(brand);
+  } catch (err) {
+    console.warn('[ch] query failed, serving the recorded series:', (err as Error).message);
+    return recordedSeries(brand);
+  }
+}
+
+function recordedSeries(brand: string): SeriesRow[] {
+  const rows = brand === 'Resend' ? [...baselineRows(), ...memoryRows] : memoryRows;
+  return groupByRun(rows, brand);
 }
 
 export async function ensureTable(): Promise<void> {
   if (!process.env.CLICKHOUSE_HOST) return;
-  const client = getClient();
-  await client.command({
-    query: `
-      CREATE TABLE IF NOT EXISTS narrative_control (
-        brand String,
-        query String,
-        ts DateTime,
-        cited UInt8,
-        source_owned UInt8,
-        run_id String
-      ) ENGINE = MergeTree ORDER BY (brand, ts)
-    `,
-  });
+  try {
+    const client = getClient();
+    await client.command({
+      query: `
+        CREATE TABLE IF NOT EXISTS narrative_control (
+          brand String,
+          query String,
+          ts DateTime,
+          cited UInt8,
+          source_owned UInt8,
+          run_id String
+        ) ENGINE = MergeTree ORDER BY (brand, ts)
+      `,
+    });
+  } catch (err) {
+    console.warn('[ch] ensureTable failed, running without a database:', (err as Error).message);
+  }
 }

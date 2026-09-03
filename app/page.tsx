@@ -1,4 +1,5 @@
 import { Dashboard } from '@/components/Dashboard';
+import { modeReport } from '@/lib/mode';
 
 const DEFAULT_BRAND = 'Resend';
 const DEFAULT_QUERIES = [
@@ -10,8 +11,12 @@ const DEFAULT_QUERIES = [
 ];
 const DEFAULT_COMPETITORS = ['SendGrid', 'Postmark'];
 
-// Static shell — the chart hydrates client-side from /api/narrative-control to keep
-// first paint <500ms even when ClickHouse cold-starts.
+// The chart still hydrates client-side from /api/narrative-control, but the
+// mode is read on the server so the header states what is actually wired before
+// the first byte reaches the browser. The old page claimed "live" and only
+// revealed the expired keys when someone clicked the button.
+export const dynamic = 'force-dynamic';
+
 export default function Home() {
   return (
     <Dashboard
@@ -19,6 +24,7 @@ export default function Home() {
       defaultQueries={DEFAULT_QUERIES}
       defaultCompetitors={DEFAULT_COMPETITORS}
       initialSeries={[]}
+      mode={modeReport()}
     />
   );
 }

@@ -35,7 +35,7 @@ export function QuerySuggestionsPanel({
       const data = await r.json();
       if (Array.isArray(data.suggestions)) {
         setSuggestions(data.suggestions);
-        // Pre-select all 5 by default — easy "publish all"
+        // Pre-select all 5 by default, so "publish all" is one click
         setSelected(new Set(data.suggestions.map((s: Suggestion) => s.query)));
       }
     } finally {
@@ -83,7 +83,7 @@ export function QuerySuggestionsPanel({
     <div className="border border-violet-500/25 rounded-xl overflow-hidden bg-gradient-to-br from-violet-500/[0.05] via-zinc-900/40 to-zinc-900/40">
       <div className="px-6 py-4 border-b border-violet-500/20 flex items-baseline justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-sm uppercase tracking-wide text-zinc-100">Expand coverage — strategic queries</h2>
+          <h2 className="text-sm uppercase tracking-wide text-zinc-100">Expand coverage, strategic queries</h2>
           <p className="text-xs text-zinc-300 mt-0.5 max-w-2xl">
             GhostWriter proposes 5 high-value queries you should ALSO rank for. Select &amp; publish citeables in one click. Each new citeable is a new shot at narrative control on a query you weren&apos;t even monitoring.
           </p>
@@ -166,7 +166,7 @@ export function QuerySuggestionsPanel({
 
       {suggestions.length === 0 && !loading && (
         <div className="px-6 py-5 text-xs text-zinc-400 font-mono space-y-1">
-          <p>Click <span className="text-violet-300">suggest 5 queries</span> to let the agent identify high-value queries you should own — comparison, buyer-intent, integration, industry-defining.</p>
+          <p>Click <span className="text-violet-300">suggest 5 queries</span> to let the agent identify high-value queries you should own, meaning comparison, buyer-intent, integration and industry-defining.</p>
         </div>
       )}
     </div>

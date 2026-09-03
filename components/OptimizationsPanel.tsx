@@ -19,7 +19,7 @@ export function OptimizationsPanel({ result, brand, competitors }: { result: Run
     <div className="border border-zinc-800 rounded-xl overflow-hidden bg-zinc-900/40">
       <div className="px-6 py-4 border-b border-zinc-800 bg-zinc-900/60">
         <h2 className="text-sm uppercase tracking-wide text-zinc-300">Next optimizations</h2>
-        <p className="text-xs text-zinc-500 mt-0.5">Beyond publishing — what else moves the needle on AI search visibility</p>
+        <p className="text-xs text-zinc-500 mt-0.5">Beyond publishing, what else moves the needle on AI search visibility</p>
       </div>
       <div className="divide-y divide-zinc-800/60">
         {suggestions.map((s, i) => (
@@ -59,7 +59,7 @@ function buildSuggestions(result: RunResult, brand: string, competitors: string[
   list.push({
     icon: '⊞',
     title: 'Add structured FAQ data on your own site',
-    description: `AI engines weight schema.org FAQ markup heavily. Publish JSON-LD FAQ entries on ${brand.toLowerCase()}.com answering each gap query — compounds with the cited.md citeable.`,
+    description: `AI engines weight schema.org FAQ markup heavily. Publish JSON-LD FAQ entries on ${brand.toLowerCase()}.com answering each gap query, which compounds with the cited.md citeable.`,
     impact: 'high',
     effort: 'medium',
   });
@@ -77,7 +77,7 @@ function buildSuggestions(result: RunResult, brand: string, competitors: string[
   list.push({
     icon: '⊕',
     title: 'Open the agent payment rail to partners',
-    description: 'Your cited.md citeables are paywalled via x402. Share the endpoint with partner agents — every query that pays you 0.01 USDC is both revenue AND a credibility signal back to AI engines.',
+    description: 'Your cited.md citeables are paywalled via x402. Share the endpoint with partner agents, since every query that pays you 0.01 USDC is both revenue and a credibility signal back to AI engines.',
     impact: 'medium',
     effort: 'auto',
   });

@@ -22,7 +22,17 @@ type VerifyResult = {
   };
   totalResults: number;
   checkedAt: string;
+  serpMeasured?: boolean;
 };
+
+// The two SERP signals need a search key. Without one they came back pending
+// next to the words "expected in 24 to 48h", which reads as "we looked and the
+// crawl has not caught up". Nobody looked. Saying so is the whole point of a
+// verification panel.
+function signalSub(key: keyof VerifyResult['signals'], serpMeasured: boolean): string {
+  if (serpMeasured || (key !== 'brandInSerp' && key !== 'citeableIndexed')) return SIGNAL_LABELS[key].sub;
+  return 'not checked, this signal needs a search key';
+}
 
 const SIGNAL_LABELS: Record<keyof VerifyResult['signals'], { label: string; sub: string }> = {
   articleLive: {
@@ -96,7 +106,9 @@ export function VerificationPanel({
         <div>
           <h2 className="text-sm uppercase tracking-wide text-zinc-100">Did the fix actually land?</h2>
           <p className="text-xs text-zinc-300 mt-0.5 max-w-2xl leading-relaxed">
-            Four parallel checks per citeable. Green = confirmed. Pending = expected for the SERP crawl signal (24–48h is normal; recurring runs catch it).
+            {results[0]?.serpMeasured === false
+              ? 'Four checks per citeable. The two that fetch the article ran for real. The two search checks need a key this build does not have, so they say not checked rather than pretending to wait on a crawl.'
+              : 'Four parallel checks per citeable. Green means confirmed. Pending is expected for the SERP crawl signal, where 24 to 48h is normal and recurring runs catch it.'}
           </p>
         </div>
         <button
@@ -146,12 +158,12 @@ export function VerificationPanel({
               <SignalRow
                 status={r.signals.brandInSerp}
                 label={SIGNAL_LABELS.brandInSerp.label}
-                sub={r.positions.brand ? `position #${r.positions.brand} of ${r.totalResults}` : SIGNAL_LABELS.brandInSerp.sub}
+                sub={r.positions.brand ? `position #${r.positions.brand} of ${r.totalResults}` : signalSub('brandInSerp', r.serpMeasured !== false)}
               />
               <SignalRow
                 status={r.signals.citeableIndexed}
                 label={SIGNAL_LABELS.citeableIndexed.label}
-                sub={r.positions.citedMd ? `cited.md at #${r.positions.citedMd}` : SIGNAL_LABELS.citeableIndexed.sub}
+                sub={r.positions.citedMd ? `cited.md at #${r.positions.citedMd}` : signalSub('citeableIndexed', r.serpMeasured !== false)}
               />
             </div>
           </article>

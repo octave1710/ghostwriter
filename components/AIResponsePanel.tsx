@@ -37,7 +37,7 @@ export function AIResponsePanel({ sim }: { sim: AIResponseSimulation | null }) {
         <div className="px-6 py-6">
           <h2 className="text-sm uppercase tracking-wide text-zinc-200 mb-1">AI engine impact preview</h2>
           <p className="text-sm text-zinc-400">
-            After the loop runs, this panel shows the same query answered by an AI engine — before vs after your citeable hits the web. Real proof.
+            After the loop runs, this panel shows the same query answered by an AI engine, before and after your citeable hits the web.
           </p>
         </div>
       ) : (

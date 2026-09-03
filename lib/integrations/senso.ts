@@ -4,6 +4,8 @@
 
 const SENSO_BASE = 'https://apiv2.senso.ai/api/v1';
 
+import { recordedPublicationFor } from '@/lib/fixtures/publications';
+
 export type PublishInput = {
   brand: string;
   query: string;
@@ -17,7 +19,7 @@ export type PublishResult = {
   url: string;
   title: string;
   markdown: string;
-  publishStatus: 'success' | 'failed' | 'stub';
+  publishStatus: 'success' | 'failed' | 'stub' | 'recorded';
   editorialStatus: string;
 };
 
@@ -80,20 +82,26 @@ async function getOrCreatePrompt(text: string): Promise<string> {
 export async function publish(input: PublishInput): Promise<PublishResult> {
   const seoTitle = input.title ?? `${input.brand}: ${input.query}`;
 
-  if (!process.env.SENSO_API_KEY) {
+  const publisherId = process.env.SENSO_CITED_MD_PUBLISHER_ID;
+
+  // No key, or no publisher: serve the citeable this agent really published for
+  // that query during the hackathon run. The old stub minted a fake cited.md
+  // url with a timestamp in it, which rendered as a working link and 404'd on
+  // click, so the demo looked like it had published something it had not.
+  if (!process.env.SENSO_API_KEY || !publisherId) {
+    const recorded = recordedPublicationFor(input.query);
+    if (recorded) {
+      const { query: _q, ...result } = recorded;
+      return { ...result, publishStatus: 'recorded' };
+    }
     return {
-      contentId: 'stub',
-      url: `https://cited.md/article/stub-${Date.now()}`,
+      contentId: 'not-published',
+      url: '',
       title: seoTitle,
       markdown: input.groundTruth,
       publishStatus: 'stub',
-      editorialStatus: 'stub',
+      editorialStatus: 'no recorded citeable for this query, and no publisher key to create one',
     };
-  }
-
-  const publisherId = process.env.SENSO_CITED_MD_PUBLISHER_ID;
-  if (!publisherId) {
-    throw new Error('SENSO_CITED_MD_PUBLISHER_ID env var missing.');
   }
 
   const promptId = await getOrCreatePrompt(input.query);

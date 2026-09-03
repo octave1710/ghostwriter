@@ -25,6 +25,11 @@ type VerifyResponse = {
   };
   totalResults: number;
   checkedAt: string;
+  // Which of the four signals were actually measured. The first two always are:
+  // they fetch the article itself and need no key. The two SERP signals need
+  // Nimble, and without it they read "pending" because nobody looked, which is
+  // not the same as "looked and did not find".
+  serpMeasured: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -57,6 +62,7 @@ export async function POST(req: NextRequest) {
     positions: serpResult.positions,
     totalResults: serpResult.totalResults,
     checkedAt: new Date().toISOString(),
+    serpMeasured: Boolean(process.env.NIMBLE_API_KEY),
   };
 
   return NextResponse.json(response);

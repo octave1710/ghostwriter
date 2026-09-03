@@ -13,6 +13,7 @@ import { VerificationPanel } from './VerificationPanel';
 import { QuerySuggestionsPanel } from './QuerySuggestionsPanel';
 import type { RunResult } from '@/lib/agent/loop';
 import type { PublishResult } from '@/lib/integrations/senso';
+import type { ModeReport } from '@/lib/mode';
 
 const DD_SITE = process.env.NEXT_PUBLIC_DD_SITE ?? 'datadoghq.com';
 const DD_ML_APP = process.env.NEXT_PUBLIC_DD_LLMOBS_ML_APP ?? 'makoai';
@@ -22,6 +23,7 @@ type Props = {
   defaultQueries: string[];
   defaultCompetitors: string[];
   initialSeries: SeriesPoint[];
+  mode: ModeReport;
 };
 
 type Phase = 'idle' | 'monitoring' | 'detecting' | 'publishing' | 'measuring' | 'done' | 'error';
@@ -38,7 +40,7 @@ const PHASE_LABEL: Record<Phase, string> = {
 
 const PHASE_ORDER: Phase[] = ['monitoring', 'detecting', 'publishing', 'measuring'];
 
-export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, initialSeries }: Props) {
+export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, initialSeries, mode }: Props) {
   const [brand, setBrand] = useState(defaultBrand);
   const [queriesText, setQueriesText] = useState(defaultQueries.join('\n'));
   const [competitorsText, setCompetitorsText] = useState(defaultCompetitors.join(', '));
@@ -129,18 +131,13 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
             <h1 className="text-5xl md:text-6xl font-semibold tracking-tight gw-gradient-text">
               GhostWriter
             </h1>
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/[0.08]">
-              <span className="relative flex size-2">
-                <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full size-2 bg-emerald-400" />
-              </span>
-              <span className="text-[11px] font-mono text-emerald-200 tracking-wide">live · base-sepolia</span>
-            </div>
+            <ModeBadge mode={mode} />
             <span className="text-[11px] font-mono text-zinc-500">v0.1 · NYC hackathon</span>
           </div>
           <p className="text-zinc-300 text-base md:text-lg max-w-3xl leading-relaxed">
             Autonomous GEO agent. <span className="text-emerald-300">Monitor</span> AI search · <span className="text-emerald-300">detect</span> citation gaps · <span className="text-emerald-300">publish</span> grounded citeables · <span className="text-emerald-300">measure</span> the lift · <span className="text-emerald-300">monetize</span> via agent payments. <span className="text-zinc-500">One trigger, full loop.</span>
           </p>
+          {mode.overall === 'recorded' && <ModeExplainer mode={mode} />}
         </header>
 
         {/* ─── Form ─── */}
@@ -148,7 +145,7 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
           <div className="flex items-baseline justify-between gap-3 flex-wrap">
             <h2 className="text-xs uppercase tracking-wider text-zinc-300 font-mono font-semibold">Configure run</h2>
             <span className="text-[11px] font-mono text-zinc-400">
-              pre-loaded with Resend — edit any field for your own brand
+              pre-loaded with Resend, edit any field for your own brand
             </span>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-end">
@@ -233,7 +230,11 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
               total="07"
               kicker="Monitor"
               title="What AI engines were saying"
-              description="Live snapshot of citations across your monitored queries — before the agent acted. Nimble pulls the same SERP that ChatGPT, Perplexity, Gemini, Google AIO and Claude.ai train on."
+              description={
+                mode.services.nimble === 'live'
+                  ? 'Live snapshot of citations across your monitored queries, before the agent acted. Nimble pulls the same SERP that ChatGPT, Perplexity, Gemini, Google AIO and Claude.ai train on.'
+                  : `Citations across your monitored queries, before the agent acted, replayed from search results recorded on ${mode.recordedOn}. Every row carries the url and the description the page itself serves, so any cell can be checked by opening the link.`
+              }
               tone="blue"
             />
             <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5">
@@ -283,7 +284,7 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
               total="07"
               kicker="Expand"
               title="Cover queries you weren't even thinking about"
-              description="The agent identifies 5 high-value queries you should ALSO rank for — comparison, buyer-intent, integration, industry-defining. Select & publish citeables in one click. Each new citeable is a fresh shot at narrative control."
+              description="The agent identifies 5 high-value queries you should ALSO rank for, meaning comparison, buyer-intent, integration and industry-defining. Select & publish citeables in one click. Each new citeable is a fresh shot at narrative control."
               tone="violet"
             />
             <QuerySuggestionsPanel
@@ -318,7 +319,11 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
               total="07"
               kicker="Verify"
               title="Did the fix actually land?"
-              description="Re-queries the open web (the same source AI engines train on) to confirm your citeable is now in SERPs. Honest read — most first checks return CRAWL PENDING (24-48h propagation)."
+              description={
+                mode.services.nimble === 'live'
+                  ? 'Re-queries the open web (the same source AI engines train on) to confirm your citeable is now in SERPs. Honest read, since most first checks return CRAWL PENDING while the 24 to 48 hour crawl runs.'
+                  : 'The first two checks run for real here, because they fetch the article itself and need no key. The two search checks do not run at all without one, so they read as not checked rather than as a crawl that has not caught up.'
+              }
               tone="blue"
             />
             <VerificationPanel
@@ -352,7 +357,7 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
               total="07"
               kicker="Compound"
               title="Next moves beyond publishing"
-              description="What else compounds AI search visibility — scheduling, FAQ schema, sentiment tracking, partner integrations."
+              description="What else compounds AI search visibility, from scheduling to FAQ schema, sentiment tracking and partner integrations."
               tone="zinc"
             />
             <OptimizationsPanel result={result} brand={brand} competitors={competitors} />
@@ -393,6 +398,66 @@ export function Dashboard({ defaultBrand, defaultQueries, defaultCompetitors, in
         </footer>
       </div>
     </main>
+  );
+}
+
+// The old badge read "live · base-sepolia" no matter what, and it kept reading
+// it after the hackathon keys lapsed, on a page whose main button answered 500.
+// This one reports what the server actually found.
+function ModeBadge({ mode }: { mode: ModeReport }) {
+  const live = mode.overall === 'live';
+  return (
+    <div
+      className={`flex items-center gap-2 px-2.5 py-1 rounded-full border ${
+        live ? 'border-emerald-500/30 bg-emerald-500/[0.08]' : 'border-amber-500/30 bg-amber-500/[0.08]'
+      }`}
+      title={
+        live
+          ? 'Every integration is answering with a live key.'
+          : 'Some integrations have no key, so their part of the run replays a recording.'
+      }
+    >
+      <span className="relative flex size-2">
+        {live && <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />}
+        <span className={`relative inline-flex rounded-full size-2 ${live ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+      </span>
+      <span className={`text-[11px] font-mono tracking-wide ${live ? 'text-emerald-200' : 'text-amber-200'}`}>
+        {live ? 'live · base-sepolia' : `recorded run · ${mode.recordedOn}`}
+      </span>
+    </div>
+  );
+}
+
+const SERVICE_LABEL: Record<keyof ModeReport['services'], string> = {
+  nimble: 'Nimble, the SERP each query is scored against',
+  openai: 'OpenAI, the generated bodies and the engine simulation',
+  senso: 'Senso, publishing to cited.md',
+  clickhouse: 'ClickHouse, the narrative-control history',
+  x402: 'x402, the paywall wallet',
+};
+
+function ModeExplainer({ mode }: { mode: ModeReport }) {
+  const recorded = (Object.keys(mode.services) as Array<keyof ModeReport['services']>).filter(
+    k => mode.services[k] === 'recorded',
+  );
+  const live = (Object.keys(mode.services) as Array<keyof ModeReport['services']>).filter(
+    k => mode.services[k] === 'live',
+  );
+
+  return (
+    <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.04] px-4 py-3 text-sm text-zinc-300 leading-relaxed max-w-3xl">
+      <p>
+        The hackathon keys have expired, so this build replays a run recorded on {mode.recordedOn} instead of
+        calling the services live. The SERP rows are real search results with the meta description each page
+        serves, the two citeables are the articles this agent published during the hackathon and they are still
+        readable on cited.md, and the model outputs are real gpt-4o completions produced with the prompts in the
+        repository. Nothing on this page is written by hand to look better than the run was.
+      </p>
+      <p className="mt-2 font-mono text-[11px] text-zinc-400">
+        replaying: {recorded.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}
+        {live.length > 0 && <> · live: {live.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}</>}
+      </p>
+    </div>
   );
 }
 

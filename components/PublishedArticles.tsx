@@ -27,7 +27,10 @@ function Article({ article }: { article: PublishResult }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1.5">
             <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-300 px-1.5 py-0.5 rounded bg-emerald-500/20">
-              live · {article.publishStatus}
+              {/* "live · recorded" read as a contradiction. The article is on
+                  cited.md either way, what changes is whether this run wrote it
+                  or replayed one it wrote before. */}
+              {article.publishStatus === 'recorded' ? 'on cited.md · published earlier' : `live · ${article.publishStatus}`}
             </span>
           </div>
           <a

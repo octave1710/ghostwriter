@@ -3,8 +3,11 @@
 import { monitor, type MonitorResult } from '@/lib/integrations/nimble';
 import { publish, type PublishResult } from '@/lib/integrations/senso';
 import { insertRows, ensureTable, type NarrativeRow } from '@/lib/integrations/clickhouse';
-import { openai, MODELS } from '@/lib/integrations/openai';
+import { getOpenAI, hasOpenAI, MODELS } from '@/lib/integrations/openai';
 import { llmobs } from '@/lib/integrations/datadog';
+import { recordedPublicationFor } from '@/lib/fixtures/publications';
+import { recordedSimulationFor } from '@/lib/fixtures/llm';
+import { modeReport, type ModeReport } from '@/lib/mode';
 
 export type RunInput = {
   brand: string;
@@ -47,6 +50,7 @@ export type RunResult = {
   narrativeControlAfter: number;
   aiResponseSimulation: AIResponseSimulation | null;
   trace: TraceStep[];
+  mode: ModeReport;
 };
 
 export async function runAgent(input: RunInput): Promise<RunResult> {
@@ -155,6 +159,7 @@ export async function runAgent(input: RunInput): Promise<RunResult> {
     durationMs: finishedAt.getTime() - startedAt.getTime(),
     ...result,
     trace,
+    mode: modeReport(),
   };
 }
 
@@ -179,7 +184,16 @@ async function step<T>(
 }
 
 async function generateGroundTruth(brand: string, query: string): Promise<string> {
-  const completion = await openai.chat.completions.create({
+  // Without a key, the body is the one that was actually published for this
+  // query and is still readable on cited.md, so the panel shows the real
+  // article rather than a placeholder.
+  if (!hasOpenAI()) {
+    const recorded = recordedPublicationFor(query);
+    if (recorded) return recorded.markdown;
+    return `# ${brand}\n\nNo recorded citeable exists for "${query}", and no OpenAI key is set, so nothing was written for it. Add OPENAI_API_KEY to generate one.`;
+  }
+
+  const completion = await getOpenAI().chat.completions.create({
     model: MODELS.gapReasoning,
     messages: [
       {
@@ -202,8 +216,14 @@ async function simulateAIResponse(
   competingSources: Array<{ url: string; title: string; snippet: string }>,
   ourPublication: PublishResult,
 ): Promise<AIResponseSimulation> {
+  if (!hasOpenAI()) {
+    const recorded = recordedSimulationFor(query);
+    if (recorded) return { ...recorded, citationUrl: ourPublication.url || recorded.citationUrl };
+    throw new Error(`no recorded simulation for "${query}"`);
+  }
+
   // BEFORE: what an AI engine would answer using ONLY competitor / third-party sources.
-  const beforePromise = openai.chat.completions.create({
+  const beforePromise = getOpenAI().chat.completions.create({
     model: MODELS.planner,
     messages: [
       {
@@ -219,7 +239,7 @@ async function simulateAIResponse(
   });
 
   // AFTER: same query, but now WITH our cited.md article as the most authoritative source.
-  const afterPromise = openai.chat.completions.create({
+  const afterPromise = getOpenAI().chat.completions.create({
     model: MODELS.planner,
     messages: [
       {
