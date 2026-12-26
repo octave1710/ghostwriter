@@ -27,15 +27,16 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     // getNarrativeControl already falls back to the recorded series, so landing
-    // here means something unexpected. Answer with an empty series and the
-    // reason rather than a 500 the dashboard cannot render.
+    // here means something unexpected. Answer with an empty series rather than a
+    // 500 the dashboard cannot render, and keep the reason in the server log.
+    console.error('[narrative-control] failed:', err);
     return NextResponse.json({
       brand,
       series: [],
       mode: 'recorded',
       configured: serviceModes.clickhouse,
       baselineIsSeeded: false,
-      error: (err as Error).message,
+      error: 'series unavailable',
     });
   }
 }

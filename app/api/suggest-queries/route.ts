@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getOpenAI, hasOpenAI, MODELS } from '@/lib/integrations/openai';
 import { RECORDED_SUGGESTIONS } from '@/lib/fixtures/llm';
+import { isShortList, isShortText, LIMITS_HINT } from '@/lib/limits';
 
 // Generates 5 strategic high-value queries the brand should target,
 // distinct from the ones the user already supplied.
@@ -13,6 +14,9 @@ export async function POST(req: NextRequest) {
   };
 
   if (!brand) return NextResponse.json({ error: 'brand required' }, { status: 400 });
+  if (!isShortText(brand) || !isShortList(existingQueries ?? []) || !isShortList(competitors ?? [])) {
+    return NextResponse.json({ error: `brand, existingQueries and competitors must be text, ${LIMITS_HINT}` }, { status: 400 });
+  }
 
   // No key, or a key the account no longer honours: replay the five queries
   // gpt-4o produced for Resend on the recorded run. Any other brand is refused

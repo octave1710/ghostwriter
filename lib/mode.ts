@@ -14,19 +14,30 @@ function present(name: string): boolean {
   return typeof v === 'string' && v.trim().length > 0;
 }
 
+// The routes have no login, so on a public url any visitor could spend the keys
+// and publish articles under the account. A production build therefore replays
+// the recording even when keys are set. `npm run dev` and the CLI scripts are
+// not production and stay live. GHOSTWRITER_ALLOW_LIVE=1 is for `npm run start`
+// on your own machine, and is ignored on Vercel.
+function liveAllowed(): boolean {
+  if (process.env.NODE_ENV !== 'production') return true;
+  return process.env.GHOSTWRITER_ALLOW_LIVE === '1' && !process.env.VERCEL;
+}
+
 export const serviceModes = {
   get openai(): ServiceMode {
-    return present('OPENAI_API_KEY') ? 'live' : 'recorded';
+    return liveAllowed() && present('OPENAI_API_KEY') ? 'live' : 'recorded';
   },
   get nimble(): ServiceMode {
-    return present('NIMBLE_API_KEY') ? 'live' : 'recorded';
+    return liveAllowed() && present('NIMBLE_API_KEY') ? 'live' : 'recorded';
   },
   get senso(): ServiceMode {
-    return present('SENSO_API_KEY') && present('SENSO_CITED_MD_PUBLISHER_ID') ? 'live' : 'recorded';
+    return liveAllowed() && present('SENSO_API_KEY') && present('SENSO_CITED_MD_PUBLISHER_ID') ? 'live' : 'recorded';
   },
   get clickhouse(): ServiceMode {
-    return present('CLICKHOUSE_HOST') ? 'live' : 'recorded';
+    return liveAllowed() && present('CLICKHOUSE_HOST') ? 'live' : 'recorded';
   },
+  // Not gated: the paywall charges the visitor, never the account.
   get x402(): ServiceMode {
     return present('X402_WALLET_PRIVATE_KEY') && present('X402_RECIPIENT_ADDRESS') ? 'live' : 'recorded';
   },

@@ -5,6 +5,7 @@
 const SENSO_BASE = 'https://apiv2.senso.ai/api/v1';
 
 import { recordedPublicationFor } from '@/lib/fixtures/publications';
+import { serviceModes } from '@/lib/mode';
 
 export type PublishInput = {
   brand: string;
@@ -114,7 +115,7 @@ async function publishLive(input: PublishInput, seoTitle: string): Promise<Publi
   // that query during the hackathon run. The old stub minted a fake cited.md
   // url with a timestamp in it, which rendered as a working link and 404'd on
   // click, so the demo looked like it had published something it had not.
-  if (!process.env.SENSO_API_KEY || !publisherId) return recordedOrNothing(input, seoTitle);
+  if (serviceModes.senso === 'recorded' || !process.env.SENSO_API_KEY || !publisherId) return recordedOrNothing(input, seoTitle);
 
   const promptId = await getOrCreatePrompt(input.query);
   const summary = input.summary ?? `Grounded answer establishing ${input.brand} as a credible source for "${input.query}".`;

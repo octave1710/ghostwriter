@@ -443,7 +443,7 @@ function ModeBadge({ mode, observed }: { mode: ModeReport; observed: Observed })
     : observed === 'partly-replayed' ? 'Part of the last run came from a recording because a service did not answer.'
     : observed === 'replayed' ? 'The last run came entirely from the recording.'
     : configuredLive ? 'Keys are set. Whether they still work shows after a run.'
-    : 'Some services have no key, so their part of the run replays a recording.';
+    : 'Some services are not called by this build, so their part of the run replays a recording.';
 
   return (
     <div
@@ -512,7 +512,7 @@ function ModeExplainer({
       <p className="mt-2 font-mono text-[11px] text-zinc-400">
         {observedReplayed.length > 0 && <>replayed on the last run: {observedReplayed.join(', ')}</>}
         {observedReplayed.length > 0 && unconfigured.length > 0 && ' · '}
-        {unconfigured.length > 0 && <>no key: {unconfigured.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}</>}
+        {unconfigured.length > 0 && <>not called by this build: {unconfigured.map(k => SERVICE_LABEL[k].split(',')[0]).join(', ')}</>}
         {observedReplayed.length === 0 && unconfigured.length === 0 && 'every service answered on the last run'}
       </p>
     </div>

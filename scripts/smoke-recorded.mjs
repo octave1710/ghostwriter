@@ -94,6 +94,9 @@ if (expired) {
   env.SENSO_API_KEY = 'revoked-senso-key';
   env.SENSO_CITED_MD_PUBLISHER_ID = 'revoked-publisher';
   env.CLICKHOUSE_HOST = 'https://gone.us-east-2.aws.clickhouse.cloud';
+  // A production build ignores keys unless told otherwise (lib/mode.ts), and
+  // this run exists to exercise the branch where the keys are tried and fail.
+  env.GHOSTWRITER_ALLOW_LIVE = '1';
 }
 
 console.log(

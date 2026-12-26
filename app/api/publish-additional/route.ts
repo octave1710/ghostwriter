@@ -3,6 +3,7 @@ import { getOpenAI, hasOpenAI, MODELS } from '@/lib/integrations/openai';
 import { publish } from '@/lib/integrations/senso';
 import { insertRows, type NarrativeRow } from '@/lib/integrations/clickhouse';
 import { serviceModes } from '@/lib/mode';
+import { isShortList, isShortText, LIMITS_HINT } from '@/lib/limits';
 
 // Generates grounded markdown + publishes a citeable to cited.md for each
 // of the supplied additional queries. Records the rows to ClickHouse as a
@@ -18,6 +19,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'brand and queries required' }, { status: 400 });
   }
 
+  if (!isShortText(brand) || !isShortList(queries)) {
+    return NextResponse.json({ error: `brand and queries must be text, ${LIMITS_HINT}` }, { status: 400 });
+  }
+
   // Publishing needs a real publisher. The old code path minted a cited.md url
   // with a timestamp in it, which looked like a live article and 404'd on
   // click. Saying nothing was published is the honest answer.
@@ -27,7 +32,7 @@ export async function POST(req: NextRequest) {
       brand,
       published: [],
       mode: 'recorded',
-      note: 'Publishing writes a real article to cited.md, so it needs SENSO_API_KEY and SENSO_CITED_MD_PUBLISHER_ID. Nothing was published and no url was invented.',
+      note: 'Publishing writes a real article to cited.md, so it needs SENSO_API_KEY and SENSO_CITED_MD_PUBLISHER_ID, and it never runs on the public build. Nothing was published and no url was invented.',
     });
   }
 

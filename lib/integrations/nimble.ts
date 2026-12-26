@@ -6,6 +6,7 @@
 // the SERP recorded in lib/fixtures/serp.ts instead of returning an empty set.
 
 import { RECORDED_SERP } from '@/lib/fixtures/serp';
+import { serviceModes } from '@/lib/mode';
 
 const NIMBLE_BASE = 'https://sdk.nimbleway.com/v1';
 
@@ -58,7 +59,7 @@ export async function monitor(
   brand: string,
   competitors: string[],
 ): Promise<MonitorResult> {
-  if (!process.env.NIMBLE_API_KEY) {
+  if (serviceModes.nimble === 'recorded') {
     const recorded = RECORDED_SERP[query];
     // A query nobody recorded is reported as unavailable rather than answered
     // with an empty result set that would read as "nobody cites you".

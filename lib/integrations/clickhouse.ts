@@ -7,6 +7,7 @@
 
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { baselineRows } from '@/lib/fixtures/narrative';
+import { serviceModes } from '@/lib/mode';
 
 let _client: ClickHouseClient | null = null;
 
@@ -39,7 +40,7 @@ export type SeriesRow = { run_id: string; owned_ratio: number; ts: string };
 const memoryRows: NarrativeRow[] = [];
 
 export async function insertRows(rows: NarrativeRow[]): Promise<void> {
-  if (!process.env.CLICKHOUSE_HOST) {
+  if (serviceModes.clickhouse === 'recorded') {
     memoryRows.push(...rows);
     return;
   }
@@ -76,7 +77,7 @@ function groupByRun(rows: NarrativeRow[], brand: string): SeriesRow[] {
 export async function getNarrativeControl(
   brand: string,
 ): Promise<{ series: SeriesRow[]; source: 'live' | 'recorded' }> {
-  if (!process.env.CLICKHOUSE_HOST) return { series: recordedSeries(brand), source: 'recorded' };
+  if (serviceModes.clickhouse === 'recorded') return { series: recordedSeries(brand), source: 'recorded' };
   try {
     const client = getClient();
     const result = await client.query({
@@ -108,7 +109,7 @@ function recordedSeries(brand: string): SeriesRow[] {
 }
 
 export async function ensureTable(): Promise<void> {
-  if (!process.env.CLICKHOUSE_HOST) return;
+  if (serviceModes.clickhouse === 'recorded') return;
   try {
     const client = getClient();
     await client.command({

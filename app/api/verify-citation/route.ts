@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isShortText } from '@/lib/limits';
+import { serviceModes } from '@/lib/mode';
 
 const NIMBLE_BASE = 'https://sdk.nimbleway.com/v1';
 
@@ -43,6 +45,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'query and expectedUrl required' }, { status: 400 });
   }
 
+  if (!isShortText(query) || !isShortText(expectedUrl) || (brand && !isShortText(brand))) {
+    return NextResponse.json({ error: 'query, expectedUrl and brand must be short text' }, { status: 400 });
+  }
+
   // Run all checks in parallel.
   const [liveResult, serpResult] = await Promise.all([
     checkArticleLive(expectedUrl, brand),
@@ -70,11 +76,25 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(response);
 }
 
+// The url comes from the visitor, so the server only ever fetches cited.md.
+// Redirects are followed by hand, because each hop needs the same check.
+async function fetchCitedMd(url: string): Promise<Response | null> {
+  const signal = AbortSignal.timeout(15000);
+  let next = new URL(url);
+  for (let hop = 0; hop < 4; hop++) {
+    if (next.origin !== 'https://cited.md') return null;
+    const res = await fetch(next, { redirect: 'manual', signal });
+    const location = res.headers.get('location');
+    if (res.status < 300 || res.status >= 400 || !location) return res;
+    next = new URL(location, next);
+  }
+  return null;
+}
+
 async function checkArticleLive(url: string, brand?: string): Promise<{ live: SignalStatus; hasBrand: SignalStatus }> {
   try {
-    // Follow redirects to get the canonical page.
-    const res = await fetch(url, { method: 'GET', redirect: 'follow' });
-    if (!res.ok) {
+    const res = await fetchCitedMd(url);
+    if (!res?.ok) {
       return { live: 'fail', hasBrand: 'pending' };
     }
     const body = await res.text();
@@ -96,7 +116,7 @@ async function checkSerp(
   totalResults: number;
   measured: boolean;
 }> {
-  if (!process.env.NIMBLE_API_KEY) {
+  if (serviceModes.nimble === 'recorded') {
     return { brandInSerp: 'pending', urlIndexed: 'pending', positions: { direct: null, citedMd: null, brand: null }, totalResults: 0, measured: false };
   }
 
